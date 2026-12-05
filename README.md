@@ -8,7 +8,7 @@
 ![Python](https://img.shields.io/badge/Python-3.12%2B-3776ab)
 ![WinUI 3](https://img.shields.io/badge/UI-WinUI%203-0b5cad)
 ![Offline](https://img.shields.io/badge/runtime-offline-2ea44f)
-![Release](https://img.shields.io/badge/release-v1.2.1-blue)
+![Release](https://img.shields.io/badge/release-v1.3.0-blue)
 
 > 🌐 项目主页：https://6hdj.github.io/lrc-ttml/
 > 📦 全部版本：https://github.com/6hdj/lrc-ttml/releases
@@ -19,7 +19,7 @@
 
 ### Windows 便携版（推荐）
 
-**[`Lyric2TTML-winui-v1.2.1-portable.zip`](https://github.com/6hdj/lrc-ttml/releases/download/v1.2.1/Lyric2TTML-winui-v1.2.1-portable.zip)**
+**[`Lyric2TTML-winui-v1.3.0-portable.zip`](https://github.com/6hdj/lrc-ttml/releases/download/v1.3.0/Lyric2TTML-winui-v1.3.0-portable.zip)**
 （约 **326 MB**，WinUI 3 外壳 + Python 后端，解压即用，不含模型与 CUDA）
 
 1. 解压整个 zip，**保留 `winui\` 目录结构**（不要只拷 exe）；
