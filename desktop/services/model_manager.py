@@ -217,7 +217,7 @@ class ModelManager:
         """
         if self._app_dir_override:
             return [self._app_dir_override]
-        return list(paths.resource_roots())
+        return list(paths.model_roots())
 
     def _resolve_target(self, rel: str) -> Optional[str]:
         """把清单里的相对路径（``models/campplus/xxx.bin``）解析成真实路径。"""
@@ -234,7 +234,7 @@ class ModelManager:
         ⚠️ **永远是程序目录**，不是包内部：``_internal`` 是只读资源区，
         升级/重装会整个替换掉，把 3GB 模型写进去等于白下。
         """
-        return os.path.join(self.app_dir, *rel.replace("\\", "/").split("/"))
+        return os.path.join(paths.model_write_root(), *rel.replace("\\", "/").split("/"))
 
     def _hf_base(self, spec: dict) -> str:
         """HF 类模型的缓存根。
@@ -246,19 +246,16 @@ class ModelManager:
         hub_dir = (spec.get("source") or {}).get("hub_dir")
         if hub_dir:
             rel = hub_dir.replace("\\", "/").split("/")
-            return os.path.join(self.app_dir, *rel)
+            return os.path.join(paths.model_write_root(), *rel)
         base = self.hf_cache
         # ⚠️ 数据目录（可写）里没有这个模型时，回退到**程序目录下的旧 .hf_cache**（只读复用）。
         # 本机限制导致 LocalAppData 不可写 ⇒ 数据缓存换到程序目录；但老用户已下好的 3GB 大模型
         # 还在 backend\.hf_cache 里（junction），不回退就会显示"未安装"。
         ck = (spec.get("source") or {}).get("cache_key")
         if ck and not os.path.isdir(os.path.join(base, ck)):
-            try:
-                legacy = paths.legacy_hf_cache()
-            except Exception:
-                legacy = ""
-            if legacy and os.path.isdir(os.path.join(legacy, ck)):
-                return legacy
+            for legacy in paths.hf_cache_roots():
+                if legacy and legacy != base and os.path.isdir(os.path.join(legacy, ck)):
+                    return legacy
         return base
 
     def hf_snapshot_dir(self, cache_key: str, spec: Optional[dict] = None) -> Optional[str]:
@@ -542,6 +539,7 @@ class ModelManager:
         missing = [s for s in states if s.status != READY]
         return {
             "hf_cache": self.hf_cache,
+            "model_root": paths.model_write_root(),
             "manifest": self.manifest_path,
             "total": len(states),
             "ready": len(ready),

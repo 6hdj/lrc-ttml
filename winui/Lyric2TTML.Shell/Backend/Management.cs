@@ -20,7 +20,7 @@ public sealed record ModelRow(
     bool MissingFiles, bool SizeMismatch);
 
 public sealed record ModelCatalog(
-    int Total, int Ready, int Missing, string HfCache, string Manifest,
+    int Total, int Ready, int Missing, string HfCache, string ModelRoot, string Manifest,
     IReadOnlyList<ModelRow> Models);
 
 public sealed record RuntimeRow(
@@ -119,6 +119,7 @@ public static class Management
             Ready: (int)Long(root, "ready"),
             Missing: (int)Long(root, "missing"),
             HfCache: Str(root, "hf_cache"),
+            ModelRoot: Str(root, "model_root"),
             Manifest: Str(root, "manifest"),
             Models: models);
     }

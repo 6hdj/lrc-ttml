@@ -98,6 +98,8 @@ public static class CliBridge
             // ⇒ 模型缓存也放进程序目录（可写）；已有的大模型用 junction 挂进来只读复用。
             psi.Environment["L2T_HF_CACHE"] = System.IO.Path.Combine(dataDir, "models", "hf_cache");
         }
+        // 设置页选择的自定义模型目录优先于上面的默认缓存
+        ModelEnv.Apply(psi);
 
         using var p = new Process { StartInfo = psi };
         var so = new StringBuilder();

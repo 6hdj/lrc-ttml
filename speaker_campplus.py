@@ -33,6 +33,9 @@ def _model_roots() -> list:
     """
     import sys as _sys
     roots = []
+    _model_dir = os.environ.get("L2T_MODEL_DIR", "").strip()
+    if _model_dir:
+        roots.append(_model_dir)
     if getattr(_sys, "frozen", False):
         roots.append(os.path.dirname(os.path.abspath(_sys.executable)))
     roots.append(_HERE)

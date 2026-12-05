@@ -91,7 +91,9 @@ public sealed partial class ModelsPage : Page
             }
             List.ItemsSource = rows;
             LbSummary.Text = $"共 {catalog.Total} 个模型：{catalog.Ready} 个已就绪，{catalog.Missing} 个缺失。"
-                             + $"\n缓存目录：{catalog.HfCache}";
+                             + $"\n缓存目录：{catalog.HfCache}"
+                             + (string.IsNullOrWhiteSpace(catalog.ModelRoot)
+                                 ? "" : $"\n模型保存根目录：{catalog.ModelRoot}");
             if (catalog.Missing == 0)
             {
                 Bar.Severity = InfoBarSeverity.Success;

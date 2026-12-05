@@ -61,6 +61,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <TextBlock Text="识别模型" VerticalAlignment="Center" />
                         <ComboBox x:Name="CbModel" Grid.Column="1" HorizontalAlignment="Stretch">
@@ -92,6 +93,20 @@
                             <Button Grid.Column="1" Content="选择…" Click="BtnBrowse_Click" />
                             <TextBlock Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0"
                                        Text="⚠ 本机安全策略只允许本程序写自己的目录；选外部目录时转换会回退到默认目录（任务日志会写明原因）。"
+                                       FontSize="{StaticResource CaptionSize}" Opacity="0.7" TextWrapping="Wrap"
+                                       Margin="0,34,0,0" />
+                        </Grid>
+
+                        <TextBlock Text="模型保存到" Grid.Row="3" VerticalAlignment="Center" />
+                        <Grid Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="EdModelDir" PlaceholderText="默认：程序目录；建议选 D:/E: 盘（点「选择…」可改）" />
+                            <Button Grid.Column="1" Content="选择…" Click="BtnBrowseModel_Click" />
+                            <TextBlock Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0"
+                                       Text="只影响以后下载的模型；已有模型不会自动搬走。会在该目录下创建 models 和 hf_cache。"
                                        FontSize="{StaticResource CaptionSize}" Opacity="0.7" TextWrapping="Wrap"
                                        Margin="0,34,0,0" />
                         </Grid>

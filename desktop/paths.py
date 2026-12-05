@@ -181,6 +181,26 @@ def legacy_hf_cache() -> str:
     return os.path.join(app_dir(), ".hf_cache")
 
 
+def model_write_root() -> str:
+    """用户选择的模型保存根目录；空 = 程序目录（保持旧行为）。"""
+    explicit = os.environ.get("L2T_MODEL_DIR", "").strip()
+    if explicit:
+        return ensure_dir(explicit)
+    return app_dir()
+
+
+def model_roots() -> list:
+    """模型权重/子目录的搜索根，按优先级：用户目录 > 程序目录 > 包内部。"""
+    out = []
+    explicit = os.environ.get("L2T_MODEL_DIR", "").strip()
+    if explicit:
+        out.append(explicit)
+    for r in resource_roots():
+        if r not in out:
+            out.append(r)
+    return out
+
+
 def hf_cache_dir() -> str:
     """HuggingFace 模型缓存目录。
 
@@ -192,6 +212,9 @@ def hf_cache_dir() -> str:
     explicit = os.environ.get("L2T_HF_CACHE")
     if explicit:
         return ensure_dir(explicit)
+    model_root = os.environ.get("L2T_MODEL_DIR", "").strip()
+    if model_root:
+        return ensure_dir(os.path.join(model_root, "hf_cache"))
     legacy = legacy_hf_cache()
     if _has_model_content(legacy):
         return legacy
@@ -407,6 +430,7 @@ def describe() -> dict:
         "projects": projects_dir(),
         "hf_cache": hf_cache_dir(),
         "legacy_hf_cache": legacy_hf_cache(),
+        "model_root": model_write_root(),
     }
 
 
