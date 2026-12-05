@@ -53,6 +53,9 @@ def _tifa_roots() -> List[Path]:
     env = os.environ.get("L2T_TIFA_DIR", "").strip()
     if env:
         roots.append(Path(env))
+    _model_dir = os.environ.get("L2T_MODEL_DIR", "").strip()
+    if _model_dir:
+        roots.append(Path(_model_dir) / "models" / "tifa")
     if getattr(sys, "frozen", False):
         app = Path(sys.executable).resolve().parent
         roots += [app / "models" / "tifa", app.parent / "models" / "tifa",

@@ -25,6 +25,10 @@ def _base_dir() -> str:
 
 def main() -> int:
     base = _base_dir()
+    # 设置页自定义模型根目录：优先于默认数据目录；HF 缓存跟到 <模型根>/hf_cache。
+    _model_dir = os.environ.get("L2T_MODEL_DIR", "").strip()
+    if _model_dir and not os.environ.get("L2T_HF_CACHE"):
+        os.environ["L2T_HF_CACHE"] = os.path.join(_model_dir, "hf_cache")
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
     os.environ.setdefault("PYTHONUTF8", "1")
     os.environ.setdefault("L2T_HEADLESS", "1")

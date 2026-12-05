@@ -48,6 +48,7 @@ public sealed partial class SettingsPage : Page
         CkVerify.IsChecked = s.VerifyAmll;
         CkSameAgent.IsChecked = s.SameAgentOverlap;
         EdOutput.Text = s.OutputDir;
+        EdModelDir.Text = s.ModelDir;
         EdTifaPython.Text = s.TifaPython;
 
         if (!string.IsNullOrEmpty(loadError))
@@ -69,6 +70,7 @@ public sealed partial class SettingsPage : Page
         VerifyAmll = CkVerify.IsChecked == true,
         SameAgentOverlap = CkSameAgent.IsChecked == true,
         OutputDir = EdOutput.Text.Trim(),
+        ModelDir = EdModelDir.Text.Trim(),
         TifaPython = EdTifaPython.Text.Trim(),
     };
 
@@ -115,13 +117,30 @@ public sealed partial class SettingsPage : Page
         }
     }
 
+    private async void BtnBrowseModel_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FolderPicker();
+            picker.FileTypeFilter.Add("*");
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow!);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder is not null) EdModelDir.Text = folder.Path;
+        }
+        catch (Exception ex)
+        {
+            Say(InfoBarSeverity.Error, "无法打开目录选择器", ex.Message);
+        }
+    }
+
     /// <summary>目录可写性探针：用户选了不可写目录时必须当场说清楚（不能默默回退）。</summary>
     private static string CheckWritable(string dir)
     {
         try
         {
             Directory.CreateDirectory(dir);
-            var probe = Path.Combine(dir, ".l2t_write_probe");
+            var probe = Path.Combine(dir, "l2t-write-test-" + Guid.NewGuid().ToString("N") + ".tmp");
             File.WriteAllText(probe, "ok");
             File.Delete(probe);
             return "";
@@ -158,8 +177,14 @@ public sealed partial class SettingsPage : Page
         {
             var why = CheckWritable(s.OutputDir.Trim());
             if (why.Length > 0)
-                probeWarning = "\n⚠ 写入测试失败（可能是安全软件拦截本程序）：" + why
-                             + "\n保存仍会用这个目录，实际能否写入以后端转换结果为准。";
+                probeWarning = "\n⚠ 输出目录写入测试失败：" + why;
+        }
+        if (!string.IsNullOrWhiteSpace(s.ModelDir))
+        {
+            var why = CheckWritable(s.ModelDir.Trim());
+            if (why.Length > 0)
+                probeWarning += "\n⚠ 模型目录写入测试失败：" + why
+                              + "\n请换一个有写权限的目录；否则下载会失败。";
         }
         var err = SettingsHost.Save(s);
         if (err.Length > 0)

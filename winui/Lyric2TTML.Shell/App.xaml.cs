@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Lyric2TTML.Shell.Backend;
 using Microsoft.UI.Xaml;
 
@@ -18,8 +19,56 @@ public partial class App : Application
 
     public App() => InitializeComponent();
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool GetTokenInformation(IntPtr token, int infoClass,
+        IntPtr info, int infoLength, out int returnLength);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    /// <summary>必须看 TokenElevation；受限管理员令牌的 IsInRole 可能误判。</summary>
+    private static bool IsElevated()
+    {
+        try
+        {
+            if (!OpenProcessToken(GetCurrentProcess(), 0x0008, out var token)) return false;
+            try
+            {
+                var buf = Marshal.AllocHGlobal(4);
+                try
+                {
+                    if (!GetTokenInformation(token, 20, buf, 4, out _)) return false;
+                    return Marshal.ReadInt32(buf) == 1;
+                }
+                finally { Marshal.FreeHGlobal(buf); }
+            }
+            finally { CloseHandle(token); }
+        }
+        catch { return false; }
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        var cmd = Environment.GetCommandLineArgs();
+        var selfTest = cmd.Any(a => a == "--pages-smoke" || a == "--theme-smoke");
+        if (!selfTest && !IsElevated())
+        {
+            MessageBoxW(IntPtr.Zero,
+                "请关闭软件，用右键管理员权限打开。",
+                "需要管理员权限", 0x00000010);
+            Environment.Exit(1);
+            return;
+        }
+
         _window = new MainWindow();
         MainWindow = _window;
         _window.Activate();

@@ -27,6 +27,9 @@ public sealed record ShellSettings
     /// <summary>歌词（TTML）保存目录。空 = 后端默认（程序目录\outputs）。</summary>
     public string OutputDir { get; init; } = "";
 
+    /// <summary>模型保存根目录。空 = 保持旧行为（程序目录 / 数据目录）。</summary>
+    public string ModelDir { get; init; } = "";
+
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                      "Lyric2TTML", "shell-settings.json");
