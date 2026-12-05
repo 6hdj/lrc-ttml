@@ -1252,11 +1252,29 @@ public sealed partial class EditorPage : Page
             string url;
             if (!string.IsNullOrEmpty(localPath) && File.Exists(localPath))
             {
-                url = new Uri(localPath!).AbsoluteUri;   // file:///… ⇒ 本地直读
-                _audioIsLocal = true;
-                LbAudio.Text = "音频（本地直读）：" + localPath;
+                // ⚠️⚠️ **不能把本地路径转成 file:// URI**：Media Foundation 对**非 ASCII
+                // 路径**的 percent-encoded URL 解析失败（实测中文目录直接
+                // `HRESULT 0x80070003 / SourceNotSupported`，同一文件放 ASCII 路径就正常）。
+                // 后果：本地直读失败 → 回退 HTTP 流 → 60+ MB 的无损 FLAC 边播边供供不上
+                // → **播放 1~2 秒就停**（用户实测）。用 StorageFile 打开才支持 Unicode 路径
+                // （实测同一中文路径 238s 正常打开）。
+                try
+                {
+                    var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(localPath);
+                    _player.Source = MediaSource.CreateFromStorageFile(file);
+                    _audioIsLocal = true;
+                    _lastAudioUrl = localPath;
+                    LbAudio.Text = "音频（本地直读）：" + localPath;
+                    _audioTaskId = taskId;
+                    LbState.Text = "状态：正在打开…";
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    // StorageFile 也失败 ⇒ 明确说原因，再退回 HTTP（绝不静默无声）
+                    LbAudio.Text = "音频（本地打开失败，改用 HTTP 流）：" + ex.Message;
+                }
             }
-            else
             {
                 url = $"{App.Backend.BaseUrl}/api/audio?id={Uri.EscapeDataString(taskId)}";
                 _audioIsLocal = false;
