@@ -37,6 +37,9 @@ def demucs_roots() -> list:
     （修复方式刻意选择"解析出真实位置"，**不复制大体积权重**来掩盖问题。）
     """
     roots = []
+    _model_dir = os.environ.get("L2T_MODEL_DIR", "").strip()
+    if _model_dir:
+        roots.append(os.path.join(_model_dir, "models", "demucs"))
     try:
         from desktop import paths as _p          # 不导入 Qt，安全
         roots.append(os.path.join(_p.app_dir(), "models", "demucs"))
@@ -88,7 +91,7 @@ def _cache_dir() -> str:
             return r
     try:
         from desktop import paths as _p          # 可写根（与模型清单落盘位置一致）
-        return os.path.join(_p.app_dir(), "models", "demucs")
+        return os.path.join(_p.model_write_root(), "models", "demucs")
     except Exception:                            # noqa: BLE001
         return os.path.join(_HERE, "models", "demucs")
 

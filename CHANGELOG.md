@@ -8,6 +8,27 @@
 
 ---
 
+## [1.3.1] - 2026-12-05
+
+### 修复
+
+- **自定义模型目录后 TIFA 报 `cannot cache function 'viterbi'`**：
+  下载到自定义目录的 TIFA 运行时在 Python 3.14 下 numba 无法定位源文件；
+  运行前把 TIFA `decoding.py` 的 `@numba.njit(cache=True)` 改为 `cache=False`，
+  保留功能、不再依赖源文件缓存。
+- **自定义模型目录后 Demucs 报 `no_weights`**：
+  `separate.demucs_roots()` 没有认 `L2T_MODEL_DIR`，只找程序目录；
+  现在优先搜索 `<模型目录>/models/demucs`，并让写回也落到自定义目录。
+- **编辑台播放中文路径音频 2~3 秒后卡住**：
+  v1.3.0 的 WinUI 壳仍把本地路径拼成 `file://` URI，Media Foundation 对非 ASCII
+  路径解析失败后回退到 HTTP 流，无损 FLAC 边播边供不足。改用
+  `StorageFile.GetFileFromPathAsync` + `MediaSource.CreateFromStorageFile`，
+  支持中文路径本地直读。
+
+### 说明
+
+- 基座仍为 2026-10-25 成熟转换后端；模型、用户上传/输出不随包发布。
+
 ## [1.3.0] - 2026-12-05
 
 ### 新增

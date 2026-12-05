@@ -345,6 +345,19 @@ def _run_tifa(clips: List[_Clip], work: Path, log: Callable[[str], None],
     env["MPLBACKEND"] = "Agg"
     env["NUMBA_CACHE_DIR"] = str(work / "numba")
     env["XDG_CACHE_HOME"] = str(work / "xdg")
+    # Python 3.14 + numba 新版在带不可定位 source 的路径下会因 cache=True 直接失败；
+    # TIFA 的 Viterbi 不依赖缓存，改为 cache=False 更稳（旧版缓存只是加速）。
+    try:
+        dec = root / "modules" / "decoding.py"
+        if dec.is_file():
+            src = dec.read_text(encoding="utf-8")
+            fixed = src.replace("@numba.njit(cache=True)", "@numba.njit(cache=False)")
+            if fixed != src:
+                dec.write_text(fixed, encoding="utf-8")
+                log("      TIFA 运行时：关闭 numba 源文件缓存（cache=False）")
+    except Exception as e:
+        log(f"      TIFA 运行时缓存修补失败（继续尝试）：{type(e).__name__}: {e}")
+
     g2p_path = _prepare_g2p(work, root)
     for lang, group in sorted(groups.items()):
         sub = work / f"lang_{re.sub(r'[^a-z-]', '_', lang)}"
