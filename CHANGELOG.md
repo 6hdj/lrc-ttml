@@ -8,6 +8,25 @@
 
 ---
 
+## [1.3.2] - 2026-12-11
+
+### 优化
+
+- **TIFA 运行时缓存修补覆盖所有 numba 函数**：v1.3.1 只处理了 `decoding.py` 的
+  `@numba.njit(cache=True)`；现在递归扫描 TIFA runtime，把 `cache=True` 全部改为
+  `cache=False`，包括 `parallel=True, cache=True`，避免后续函数再次报
+  `cannot cache function`。
+- **新增便携包发布验收工具** `tools/verify_winui_release.py`：
+  - 检查 zip 必须有 WinUI 壳和后端；
+  - 禁止包含 models / .hf_cache / uploads / outputs / data；
+  - 解压后跑页面自检 8/8；
+  - 用自定义 `L2T_MODEL_DIR` 跑后端 `--model-cli json`，确认 model_root/hf_cache 正确。
+
+### 说明
+
+- 版本号提升，避免继续用 v1.3.1 覆盖发布。
+- 本版不改变转换算法与 Apple Music 输出格式。
+
 ## [1.3.1] - 2026-12-05
 
 ### 修复

@@ -347,14 +347,22 @@ def _run_tifa(clips: List[_Clip], work: Path, log: Callable[[str], None],
     env["XDG_CACHE_HOME"] = str(work / "xdg")
     # Python 3.14 + numba 新版在带不可定位 source 的路径下会因 cache=True 直接失败；
     # TIFA 的 Viterbi 不依赖缓存，改为 cache=False 更稳（旧版缓存只是加速）。
+    # 递归处理所有 numba.njit（包括 parallel=True, cache=True），而不是只改一个函数。
     try:
-        dec = root / "modules" / "decoding.py"
-        if dec.is_file():
-            src = dec.read_text(encoding="utf-8")
-            fixed = src.replace("@numba.njit(cache=True)", "@numba.njit(cache=False)")
+        patched = 0
+        for py in root.rglob("*.py"):
+            try:
+                src = py.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if "numba.njit" not in src or "cache=True" not in src:
+                continue
+            fixed = src.replace("cache=True", "cache=False")
             if fixed != src:
-                dec.write_text(fixed, encoding="utf-8")
-                log("      TIFA 运行时：关闭 numba 源文件缓存（cache=False）")
+                py.write_text(fixed, encoding="utf-8")
+                patched += 1
+        if patched:
+            log(f"      TIFA 运行时：关闭 numba 源文件缓存（{patched} 个文件）")
     except Exception as e:
         log(f"      TIFA 运行时缓存修补失败（继续尝试）：{type(e).__name__}: {e}")
 
