@@ -1155,11 +1155,37 @@ class LyricToTTML:
             torch_home = _cd
         except Exception:                                    # noqa: BLE001
             pass
+        # Worker 0.1.0 用 stdlib wave 读输入时长，FLAC/MP3 会报
+        # "file does not start with RIFF id"；先转成临时 WAV 再交给它。
+        worker_input = audio_path
+        tempdir = None
+        if os.path.splitext(audio_path)[1].lower() != ".wav":
+            try:
+                import tempfile
+                import subprocess
+                import shutil
+                import audio_proxy
+                ff = audio_proxy.find_ffmpeg()
+                if ff:
+                    tempdir = tempfile.mkdtemp(prefix="l2t-worker-in-")
+                    wav = os.path.join(tempdir, "input.wav")
+                    self.log("[分离] 输入不是 WAV，先转成临时 WAV 再交给 Worker")
+                    r = subprocess.run(
+                        [ff, "-y", "-i", audio_path, "-vn", "-ac", "2",
+                         "-ar", "44100", "-c:a", "pcm_s16le", wav],
+                        capture_output=True, timeout=300)
+                    if r.returncode == 0 and os.path.isfile(wav) and os.path.getsize(wav) > 1024:
+                        worker_input = wav
+                    else:
+                        self.log(f"[分离] ⚠ 输入转 WAV 失败：{r.stderr.decode('utf-8','replace')[-200:]}")
+            except Exception as e:                           # noqa: BLE001
+                self.log(f"[分离] ⚠ 输入转 WAV 异常：{type(e).__name__}: {e}")
+
         t0 = time.time()
         self.log(f"[分离] 使用独立 Worker：{os.path.basename(exe)}"
                  f"（模型 {self.opt.demucs_model}）")
         try:
-            meta = ws.separate(audio_path, out_path, exe=exe,
+            meta = ws.separate(worker_input, out_path, exe=exe,
                                torch_home=torch_home,
                                timeout=SEP_TIMEOUT_S,
                                stop=self._sep_cancelled, echo=lambda m: None)
@@ -1169,6 +1195,13 @@ class LyricToTTML:
             self._worker_error = f"{kind}：{detail}"
             self.log(f"[分离] ✗ Worker 失败（{kind}）：{detail}")
             return None
+        finally:
+            if tempdir:
+                try:
+                    import shutil
+                    shutil.rmtree(tempdir, ignore_errors=True)
+                except Exception:
+                    pass
         dt = time.time() - t0
         self.log(f"[分离] 完成（Worker {meta.get('used_device', '?')} "
                  f"{meta.get('device_name', '')}），用时 {dt:.1f}s")

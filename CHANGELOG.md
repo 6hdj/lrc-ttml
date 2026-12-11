@@ -8,6 +8,15 @@
 
 ---
 
+## [1.3.3] - 2026-12-12
+
+### 修复
+
+- **FLAC/MP3 人声分离报 `invalid_output: file does not start with RIFF id`**：
+  Demucs Worker 0.1.0 用 stdlib `wave` 读取输入时长，非 WAV 输入直接失败。
+  现在 Worker 调用前先用 ffmpeg 转成临时 WAV；成功后清理临时目录。
+  这同时修复了“分离失败后 TIFA 拿原曲对齐，导致逐字时间错”的连锁问题。
+
 ## [1.3.2] - 2026-12-11
 
 ### 优化
