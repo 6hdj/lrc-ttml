@@ -44,7 +44,8 @@ public sealed class ConversionApi : IDisposable
                                          bool extendTails, bool allowSameAgentOverlap = false,
                                          bool layeredLyrics = false,
                                          bool asrSupplement = true,
-                                         string outputDir = "", bool autoSave = true)
+                                         string outputDir = "", bool autoSave = true,
+                                         string exportFormats = "")
     {
         var body = new
         {
@@ -62,6 +63,7 @@ public sealed class ConversionApi : IDisposable
             asr_supplement = asrSupplement,
             output_dir = outputDir,
             auto_save = autoSave,
+            export_formats = exportFormats,
         };
         using var content = new StringContent(
             JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");

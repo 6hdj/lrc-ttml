@@ -64,6 +64,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="输出模式" VerticalAlignment="Center" />
@@ -133,6 +134,15 @@
                                     <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="460" /></DataTemplate>
                                 </muxc:ToggleSwitch.HeaderTemplate>
                             </muxc:ToggleSwitch>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="4"
+                                    Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
+                            <TextBlock Text="额外导出格式（除 TTML 外）" VerticalAlignment="Center" />
+                            <CheckBox x:Name="ChkExportLrc" Content="LRC" />
+                            <CheckBox x:Name="ChkExportSrt" Content="SRT" />
+                            <CheckBox x:Name="ChkExportAss" Content="ASS" />
+                            <CheckBox x:Name="ChkExportVtt" Content="VTT" />
                         </StackPanel>
                     </Grid>
                 </StackPanel>

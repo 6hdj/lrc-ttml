@@ -35,8 +35,12 @@ def build_parser() -> argparse.ArgumentParser:
                "  python main.py --check-only out.ttml\n",
     )
     p.add_argument("--audio", "-a", help="音频文件（mp3/wav/flac/m4a…）")
-    p.add_argument("--lyrics", "-l", help="歌词文件（.lrc 或 .txt，UTF-8）")
+    p.add_argument("--lyrics", "-l",
+                   help="歌词文件（.lrc/.txt/.srt/.vtt/.ass/.ssa，自动识别编码）")
     p.add_argument("--output", "-o", default=None, help="输出 TTML 路径（默认与歌词同名 .ttml）")
+    p.add_argument("--export", default="", metavar="FORMATS",
+                   help="额外导出格式（逗号分隔）：lrc,elrc,srt,ass,vtt；"
+                        "TTML 仍是主产物，导出写在同一目录、同文件名下")
     p.add_argument("--mode", "-m", choices=["amll", "apple", "apple-internal"], default="amll",
                    help="amll=AMLL 社区格式（默认，播放器直接用）；apple=Apple 官方提交格式；"
                         "apple-internal=按真实 Apple 内部样例导出（无 xml:lang/tts、MM:SS、单 div、"
@@ -254,6 +258,14 @@ def main(argv=None) -> int:
         translation_text = textread.read_text(args.translation)
 
 
+    if args.export:
+        try:
+            from lyric_export import normalize_formats
+            normalize_formats(args.export)
+        except ValueError as e:
+            print(f"错误：{e}")
+            return 2
+
     print("=" * 64)
     print(" Lyric2TTML · 普通歌词 → Apple Music 逐字 TTML")
     print("=" * 64)
@@ -283,6 +295,19 @@ def main(argv=None) -> int:
     print("-" * 64)
     print(f"完成，用时 {time.time() - t0:.1f}s")
     print(f"输出：{output}")
+    exported = {}
+    if args.export:
+        try:
+            from lyric_export import export_files
+            exported = export_files(
+                result.ttml, os.path.splitext(output)[0], args.export)
+        except ValueError as e:
+            print(f"错误：{e}")
+            return 2
+        except Exception as e:  # noqa: BLE001
+            print(f"⚠ 导出附加格式失败（TTML 已生成）：{e}")
+        for fmt, path in exported.items():
+            print(f"导出（{fmt.upper()}）：{path}")
     print(f"字级匹配率：{result.report.match_rate:.1%}")
     print(result.check.summary())
     for note in result.notes:
@@ -291,6 +316,7 @@ def main(argv=None) -> int:
     if args.report:
         data = {
             "output": output,
+            "exports": exported,
             "match_rate": result.report.match_rate,
             "anchored": result.report.anchored,
             "duration": result.duration,

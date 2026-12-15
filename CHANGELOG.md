@@ -8,6 +8,33 @@
 
 ---
 
+## [1.4.0] - 2026-12-16
+
+### 新增
+
+- **纯文本歌词 + TIFA 自动先转 LRC 锚点**：
+  纯文本没有逐句时间戳时，先用 Whisper 跑一遍得到每行 begin，生成逐句 LRC 锚点，
+  再交给 TIFA 做逐字音素对齐；不再直接拒绝纯文本。
+- **更多输入格式（自动识别）**：
+  - 标准 LRC、增强 LRC（`[mm:ss.xx]<mm:ss.xx>字`）
+  - SRT、WebVTT、ASS/SSA（只取行级时间与文本，逐字时间仍由 Whisper/TIFA 生成）
+  - 纯文本 TXT
+- **更多输出格式**：TTML 仍是主产物，可额外导出：
+  - 标准 LRC
+  - 增强 LRC（字级时间）
+  - SRT
+  - ASS（带 `\k` 卡拉 OK 标记）
+  - WebVTT
+  - CLI：`--export lrc,srt,ass,vtt`；WinUI/Web 界面有「额外导出」复选框；
+    保存 TTML 时一起写出。
+
+### 验证
+
+- SRT/VTT/ASS/增强 LRC 解析测试
+- LRC/增强 LRC/SRT/ASS/VTT 导出测试
+- 纯文本 + TIFA：Whisper 锚点 → TIFA 逐字对齐（短片段实测 100% 字级映射）
+- WinUI 构建通过
+
 ## [1.3.3] - 2026-12-12
 
 ### 修复

@@ -395,13 +395,6 @@ class LyricToTTML:
         self.log(f"      {len(lines)} 行歌词（{'含 LRC 行级时间戳' if anchored else '纯文本'}）")
         if not anchored:
             notes.append("输入为纯文本歌词：所有行时间由音频推断，建议提供 LRC 以获得更高精度。")
-            if str(self.opt.align_engine or "whisper").strip().lower() in (
-                    "timing-tifa", "timing", "tifa"):
-                # issue #3：用户把无时间戳的纯文本歌词命名为 .lrc 并选 TIFA。
-                # 旧版 TIFA 会把每行 line_start 当成 0，导出全部 begin=00:00:00.000 的坏文件。
-                self.log("      ⚠ 歌词是纯文本（没有 [mm:ss.xx] 行级时间戳），"
-                         "TIFA 需要逐句 LRC；将自动回退 Whisper 对齐。")
-                notes.append("歌词没有逐句时间戳：TIFA 需要 LRC，已回退 Whisper。")
 
         duration = audio_duration(audio_path)
 
@@ -412,6 +405,32 @@ class LyricToTTML:
             self.log("[1.5/6] 尝试 TIFA 实验引擎（歌声音素对齐）")
             try:
                 import timing_align
+
+                # 纯文本歌词没有逐句时间戳，TIFA 无法直接工作。
+                # 先跑一遍 Whisper 得到逐句 LRC 锚点，再交给 TIFA 做逐字音素对齐。
+                if not anchored:
+                    ok_tifa, why_tifa = timing_align.available()
+                    if not ok_tifa:
+                        raise RuntimeError(f"TIFA 实验引擎不可用：{why_tifa}")
+                    self.log("      [锚点] 纯文本歌词：先用 Whisper 生成逐句 LRC 锚点，再交给 TIFA")
+                    notes.append("纯文本歌词：先用 Whisper 生成逐句 LRC 锚点，再交给 TIFA")
+                    anchor_text = self._whisper_anchor_lyrics(
+                        audio_path, lyrics_text, song_title=song_title,
+                        artists=artists, album=album, author=author,
+                        author_id=author_id, platform_ids=platform_ids,
+                        translation_text=translation_text,
+                        translation_lang=translation_lang,
+                        songwriters=songwriters)
+                    lyrics_text = anchor_text
+                    lines = parse_lyrics(lyrics_text)
+                    lines = detect_agent_switch(lines)
+                    if not self.opt.skip_credits:
+                        before_n = len(lines)
+                        lines = [l for l in lines if not _is_credit_line(l)]
+                        if len(lines) != before_n:
+                            self.log(f"      [锚点] 跳过 {before_n - len(lines)} 行制作人员/标题信息")
+                    anchored = True
+                    self.log(f"      [锚点] 已生成 {len(lines)} 行 LRC 锚点，继续 TIFA")
 
                 tifa_audio = audio_path
                 sep_path = None
@@ -1132,6 +1151,115 @@ class LyricToTTML:
             report.matched_units = sum(l.matched for l in keep)
             report.total_units = sum(l.total for l in keep)
         return dropped
+
+    # ------------------------------------------------------ 纯文本 → LRC 锚点
+    @staticmethod
+    def _anchor_time(sec: float) -> str:
+        """秒 → LRC `[mm:ss.xx]`（两位小数，四舍五入后不进位到 60.00）。"""
+        cs = int(round(max(0.0, float(sec)) * 100))
+        m, rem = divmod(cs, 6000)
+        s, c = divmod(rem, 100)
+        return f"{m:02d}:{s:02d}.{c:02d}"
+
+    def _whisper_anchor_lyrics(self, audio_path: str, lyrics_text: str, *,
+                               song_title: str = "", artists=None, album: str = "",
+                               author: str = "", author_id: str = "",
+                               platform_ids=None, translation_text: str = "",
+                               translation_lang: str = "", songwriters=None) -> str:
+        """纯文本歌词：先跑 Whisper 得到逐句 LRC 锚点，再交给 TIFA 做逐字对齐。
+
+        TIFA 是“逐句锚点 + 音素对齐”，纯文本没有 `line_start`；以前直接拒绝并回退
+        Whisper。这里先让 Whisper 走完 6 步拿到每行 begin，再拼成标准 LRC 文本；
+        TIFA 仍负责最终的逐字边界，所以“纯文本 + TIFA”也能工作。
+
+        锚点 pass 与 TIFA 共用分离人声缓存（vocals_cache_path），不会分离两次。
+        """
+        from dataclasses import replace
+        import shutil
+        import tempfile
+
+        anchor_opt = replace(
+            self.opt,
+            align_engine="whisper",
+            asr_supplement=False,      # 补词会改变行数，锚点必须对应原歌词
+            extend_tails=False,        # 行级锚点不需要拖音，省时间
+            # 保留默认 skip_credits=True：开头完全没对上的行（制作人员/极轻句首）
+            # 不生成锚点，避免 0 秒锚点造成同一演唱者行重叠。
+        )
+        # 不能建在音频同目录：用户音乐目录经常只读（实测 WinError 5），
+        # 用 TIFA 已验证可写的 work root，避免锚点 pass 因临时目录权限直接失败。
+        try:
+            import timing_align
+            _anchor_dir = str(timing_align._work_root())
+        except Exception:                                    # noqa: BLE001
+            _anchor_dir = None
+        tmpdir = tempfile.mkdtemp(prefix="l2t-anchor-", dir=_anchor_dir)
+        try:
+            runner = LyricToTTML(
+                anchor_opt, log=lambda m: self.log("      [锚点] " + m))
+            res = runner.convert(
+                audio_path=audio_path, lyrics_text=lyrics_text,
+                song_title=song_title, artists=list(artists or []), album=album,
+                author=author, author_id=author_id,
+                platform_ids=platform_ids,
+                output_path=os.path.join(tmpdir, "anchor.ttml"),
+                translation_text="", translation_lang=translation_lang,
+                songwriters=songwriters)
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+        if not res.report.lines:
+            raise RuntimeError("Whisper 没有产出可用的逐句时间（锚点为空）")
+        from types import SimpleNamespace
+        out: List[str] = []
+        prev_para = None
+        all_lines = list(res.report.lines)
+        reasons: List[str] = []
+        for idx, al in enumerate(all_lines):
+            text = " ".join(str(al.text or "").splitlines()).strip()
+            if not text:
+                continue
+            # 制作人员行：与 TIFA/Whisper 主流程保持同一过滤口径
+            # （AlignedLine 没有 line_start；用 begin 提供同一字段名）
+            if self.opt.skip_credits and _is_credit_line(
+                    SimpleNamespace(text=text,
+                                    line_start=float(getattr(al, "begin", 0.0) or 0.0))):
+                continue
+            para = getattr(al, "paragraph", 0)
+            if prev_para is not None and para != prev_para:
+                out.append("")
+            prev_para = para
+            begin = float(getattr(al, "begin", 0.0) or 0.0)
+            matched = int(getattr(al, "matched", 0) or 0)
+            if matched <= 0 or begin <= 0.0:
+                # Whisper 漏掉这一行（常出现在第一句/很轻的句首）：用下一句锚点回推，
+                # 保证 TIFA 仍拿到这一行的窗口，而不是整行消失。
+                nxt = next((float(getattr(x, "begin", 0.0) or 0.0)
+                            for x in all_lines[idx + 1:]
+                            if (getattr(x, "matched", 0) or 0) > 0
+                            and (getattr(x, "begin", 0.0) or 0.0) > 0.0), 0.0)
+                est = max(0.6, min(8.0, len(text) * 0.35))
+                if nxt > 0.0:
+                    begin = max(0.0, nxt - est)
+                elif out:
+                    begin = max(0.0, float(getattr(all_lines[idx - 1], "begin", 0.0) or 0.0) + 0.5)
+                else:
+                    begin = 0.0
+                reasons.append(f"{len(out)}:{begin:.2f}")
+            agent = getattr(al, "agent", "") or ""
+            marker = ""
+            if agent == "v1000":
+                marker = "[合唱] "
+            elif agent and agent not in ("v1", ""):
+                marker = f"[{agent}] "
+            out.append(f"[{self._anchor_time(begin)}]{marker}{text}")
+        if not out:
+            raise RuntimeError("Whisper 锚点生成失败：没有可用的歌词行")
+        result = "\n".join(out).strip() + "\n"
+        self.log(f"      [锚点] Whisper 生成 {len(out)} 行 LRC 锚点")
+        if reasons:
+            self.log(f"      [锚点] {len(reasons)} 行 Whisper 未匹配，已按邻句回推锚点")
+        return result
 
     # ------------------------------------------------------------ 人声分离
     def _worker_vocals(self, audio_path: str, out_path: str,

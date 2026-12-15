@@ -210,11 +210,153 @@ def _strip_marker(line: LyricLine) -> bool:
     return True
 
 
+# ---------------------------------------------------------------------------
+# 多格式输入：SRT / WebVTT / ASS / SSA
+# ---------------------------------------------------------------------------
+# 这些格式只提供“行级时间”，没有逐字时间；后续仍由 Whisper / TIFA 生成逐字轴。
+# 新格式的文本同样走 _strip_marker（[v1]/[v2]/[和声]）与 merge_background_lines。
+
+_SRT_TIME = re.compile(
+    r'(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*'
+    r'(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})')
+_ASS_TIME = re.compile(r'(\d+):(\d{1,2}):(\d{1,2})[.](\d{1,2})')
+
+
+def _ms_parts(h: str, m: str, s: str, frac: str) -> float:
+    return int(h) * 3600 + int(m) * 60 + int(s) + int(frac.ljust(3, "0")[:3]) / 1000.0
+
+
+def _clean_cue_text(text: str) -> str:
+    """去掉 HTML/VTT 标签与 ASS 覆盖标签，保留纯歌词文本。"""
+    text = re.sub(r'<[^>]+>', '', text)
+    text = re.sub(r'\{[^}]*\}', '', text)
+    text = text.replace(r'\N', " ").replace(r'\n', " ").replace(r'\h', " ")
+    return text.strip()
+
+
+def _cue_join(parts: List[str]) -> str:
+    """多行字幕合并成一行：中文直接拼，英文用空格。"""
+    parts = [p.strip() for p in parts if p.strip()]
+    if not parts:
+        return ""
+    if all(re.search(r'[\u4e00-\u9fff\u3040-\u30ff]', p) for p in parts):
+        return "".join(parts)
+    return " ".join(parts)
+
+
+def _parse_cue_blocks(raw_text: str, *, vtt: bool = False) -> List[LyricLine]:
+    """解析 SRT / VTT 的 cue 块。"""
+    text = raw_text.replace('\r\n', '\n').replace('\r', '\n').lstrip('\ufeff')
+    blocks = re.split(r'\n\s*\n', text.strip())
+    lines: List[LyricLine] = []
+    para = 0
+    for block in blocks:
+        raw_lines = [x.rstrip() for x in block.split('\n') if x.strip()]
+        if not raw_lines:
+            continue
+        if vtt:
+            if raw_lines[0].strip().upper().startswith(("WEBVTT", "NOTE", "STYLE", "REGION")):
+                continue
+        timing_i = None
+        for i, ln in enumerate(raw_lines):
+            if '-->' in ln and _SRT_TIME.search(ln):
+                timing_i = i
+                break
+        if timing_i is None:
+            continue
+        m = _SRT_TIME.search(raw_lines[timing_i])
+        if not m:
+            continue
+        start = _ms_parts(m.group(1), m.group(2), m.group(3), m.group(4))
+        end = _ms_parts(m.group(5), m.group(6), m.group(7), m.group(8))
+        body = raw_lines[timing_i + 1:]
+        text = _cue_join([_clean_cue_text(x) for x in body])
+        if not text:
+            continue
+        tokens = tokenize_chinese(text)
+        new_line = LyricLine(text=text, tokens=tokens, line_start=start,
+                             line_end=end, paragraph=para)
+        _strip_marker(new_line)
+        if not new_line.text.strip():
+            continue
+        lines.append(new_line)
+        para += 1
+    return merge_background_lines(lines)
+
+
+def _is_srt(raw_text: str) -> bool:
+    return bool(re.search(r'(?m)^\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*'
+                          r'\d{1,2}:\d{2}:\d{2}[,.]\d{3}', raw_text))
+
+
+def _is_vtt(raw_text: str) -> bool:
+    head = raw_text.lstrip('\ufeff \t\r\n')
+    return head.upper().startswith("WEBVTT")
+
+
+def _is_ass(raw_text: str) -> bool:
+    return "[Events]" in raw_text and bool(re.search(r'(?mi)^\s*Dialogue\s*:', raw_text))
+
+
+def _ass_time(h: str, m: str, s: str, cs: str) -> float:
+    return int(h) * 3600 + int(m) * 60 + int(s) + int(cs.ljust(2, "0")[:2]) / 100.0
+
+
+def _parse_ass(raw_text: str) -> List[LyricLine]:
+    text = raw_text.replace('\r\n', '\n').replace('\r', '\n').lstrip('\ufeff')
+    lines: List[LyricLine] = []
+    in_events = False
+    para = 0
+    for raw in text.split('\n'):
+        s = raw.strip()
+        if s.startswith('['):
+            in_events = s.lower() == '[events]'
+            continue
+        if not in_events or not s.lower().startswith('dialogue:'):
+            continue
+        payload = s.split(':', 1)[1].strip()
+        fields = [x.strip() for x in payload.split(',', 9)]
+        if len(fields) < 10:
+            continue
+        layer, start_s, end_s, style, name, ml, mr, mv, effect, body = fields
+        # SSA 的旧写法可能在开头多一个 Marked=0 字段
+        if start_s.startswith("Marked="):
+            start_s = end_s
+            end_s = style
+            body = fields[-1]
+        ms = _ASS_TIME.match(start_s)
+        me = _ASS_TIME.match(end_s)
+        if not ms or not me:
+            continue
+        start = _ass_time(*ms.groups())
+        end = _ass_time(*me.groups())
+        lyric = _cue_join([_clean_cue_text(x) for x in re.split(r'\\[Nn]', body)])
+        if not lyric:
+            continue
+        tokens = tokenize_chinese(lyric)
+        new_line = LyricLine(text=lyric, tokens=tokens, line_start=start,
+                             line_end=end, paragraph=para)
+        _strip_marker(new_line)
+        if not new_line.text.strip():
+            continue
+        lines.append(new_line)
+        para += 1
+    return merge_background_lines(lines)
+
+
 def parse_lyrics(raw_text: str) -> List[LyricLine]:
     """
-    解析歌词文本，自动识别 LRC 格式或纯文本
+    解析歌词文本：纯文本 / LRC / 增强 LRC / SRT / WebVTT / ASS / SSA。
     """
     lines = []
+    raw_text = raw_text.replace('\r\n', '\n').replace('\r', '\n').lstrip('\ufeff')
+    # SRT / VTT / ASS 必须先于 LRC 判断：它们的文本里也常有 `[...]` 标签。
+    if _is_ass(raw_text):
+        return _parse_ass(raw_text)
+    if _is_vtt(raw_text):
+        return _parse_cue_blocks(raw_text, vtt=True)
+    if _is_srt(raw_text):
+        return _parse_cue_blocks(raw_text)
     raw_lines = raw_text.strip().split('\n')
 
     # 检测是否为 LRC 格式
@@ -252,7 +394,9 @@ def parse_lyrics(raw_text: str) -> List[LyricLine]:
                 continue
             # 解析时间戳和文本，支持多个时间戳 [00:01.00][00:02.00]歌词
             matches = re.findall(r'\[(\d+:\d+\.?\d*)\]', line)
-            text = re.sub(r'\[\d+:\d+\.?\d*\]', '', line).strip()
+            text = re.sub(r'\[\d+:\d+\.?\d*\]', '', line)
+            # 增强 LRC：`[00:16.56]<00:16.56>字<00:16.80>字`，行锚点已拿到，去掉字级标签
+            text = re.sub(r'<(?:\d+:)?\d+:\d+(?:\.\d+)?>', '', text).strip()
             if not matches:
                 m = re.match(r'^\[([^\]]{1,12})\]\s*$', text)
                 if m:
