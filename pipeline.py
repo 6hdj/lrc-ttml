@@ -395,6 +395,13 @@ class LyricToTTML:
         self.log(f"      {len(lines)} 行歌词（{'含 LRC 行级时间戳' if anchored else '纯文本'}）")
         if not anchored:
             notes.append("输入为纯文本歌词：所有行时间由音频推断，建议提供 LRC 以获得更高精度。")
+            if str(self.opt.align_engine or "whisper").strip().lower() in (
+                    "timing-tifa", "timing", "tifa"):
+                # issue #3：用户把无时间戳的纯文本歌词命名为 .lrc 并选 TIFA。
+                # 旧版 TIFA 会把每行 line_start 当成 0，导出全部 begin=00:00:00.000 的坏文件。
+                self.log("      ⚠ 歌词是纯文本（没有 [mm:ss.xx] 行级时间戳），"
+                         "TIFA 需要逐句 LRC；将自动回退 Whisper 对齐。")
+                notes.append("歌词没有逐句时间戳：TIFA 需要 LRC，已回退 Whisper。")
 
         duration = audio_duration(audio_path)
 
