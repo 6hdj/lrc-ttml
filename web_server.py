@@ -33,6 +33,7 @@ import audio_proxy  # noqa: E402
 import edit_api  # noqa: E402
 import edit_text  # noqa: E402
 import textread  # noqa: E402
+import lyric_export  # noqa: E402
 
 UPLOAD_DIR = os.path.join(HERE, "uploads")
 OUTPUT_DIR = os.path.join(HERE, "outputs")
@@ -75,6 +76,7 @@ class Task:
         self.error = None
         self.result_path = None
         self.ttml = None
+        self.exports = {}               # 附加导出：{fmt: 路径}
         self.summary = {}
         # 本任务的输出目录（用户在界面里可改）；None = 全局 OUTPUT_DIR
         self.out_dir = None
@@ -133,10 +135,32 @@ class Task:
             "title": os.path.basename(str(self.params.get("audio") or "")) or self.id,
             # 产物路径（客户端"打开 TTML / 打开所在文件夹"要用；纯增量字段）
             "result_path": self.result_path,
+            "exports": self.exports,
         }
         if with_ttml:
             data["ttml"] = self.ttml
         return data
+
+
+def export_task_files(task: Task, ttml_text: str, final_path: str) -> dict:
+    """按任务参数把 TTML 额外导出成 LRC/SRT/ASS/VTT；失败不影响主产物。"""
+    try:
+        fmts = lyric_export.normalize_formats(task.params.get("export_formats"))
+    except ValueError as e:
+        task.log(f"[导出] ⚠ {e}")
+        return {}
+    if not fmts:
+        return {}
+    base = os.path.splitext(final_path)[0]
+    try:
+        paths = lyric_export.export_files(ttml_text, base, fmts)
+    except Exception as e:                                   # noqa: BLE001
+        task.log(f"[导出] ⚠ 附加格式导出失败（TTML 已生成）：{type(e).__name__}: {e}")
+        return {}
+    task.exports = paths
+    for fmt, path in paths.items():
+        task.log(f"[导出] {fmt.upper()}：{path}")
+    return paths
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -628,14 +652,15 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 pass
         task.result_path = final
+        exports = export_task_files(task, textread.read_text(final), final)
         # 记住"这个 task 的正式产物在哪"：重启后编辑台按这个找 TTML
         try:
             edit_api.atomic_write_text(
                 os.path.join(out_dir, f"{task_id}.result.json"),
-                json.dumps({"ttml": final}, ensure_ascii=False))
+                json.dumps({"ttml": final, "exports": exports}, ensure_ascii=False))
         except Exception:
             pass
-        self._json({"ok": True, "path": final})
+        self._json({"ok": True, "path": final, "exports": exports})
 
     def _post_validate(self):
         self._json(edit_api.validate_payload(self._read_json()))
@@ -841,6 +866,11 @@ def _run_task(task: Task):
     p = task.params
     task.status = "running"
     try:
+        # 导出格式在这里先校验，避免跑完整首歌才发现参数写错
+        try:
+            lyric_export.normalize_formats(p.get("export_formats"))
+        except ValueError as e:
+            raise RuntimeError(str(e)) from e
         # 编码探测：中文 Windows 上的 .lrc 大量是 GBK，写死 utf-8 会直接失败
         lyrics_text, lyrics_enc, lyrics_dirty = textread.read_text_best_effort(p["lyrics"])
         if lyrics_enc not in ("utf-8-sig", "utf-8"):
@@ -930,10 +960,13 @@ def _run_task(task: Task):
             # 原子写：先写同目录临时文件再 os.replace，中途崩溃不会留下半截 TTML。
             edit_api.atomic_write_text(out_path, result.ttml)
             task.result_path = out_path
+            export_task_files(task, result.ttml, out_path)
         else:
             # pipeline 已把 TTML 与证据 sidecar 写到 <id>.pending.* 旁边，等用户点保存
             task.result_path = None
             task.log("（产物尚未保存：点「保存 TTML」后才写入正式文件）")
+            if lyric_export.normalize_formats(p.get("export_formats")):
+                task.log("（附加导出格式将在保存 TTML 时一起生成）")
 
         task.ttml = result.ttml
         # 编辑台：生成即建立编辑态（内存 + outputs/<id>.edit.json 的初始快照）

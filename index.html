@@ -297,10 +297,10 @@
           <div class="file-info" id="audioInfo"></div>
         </div>
         <div class="form-group">
-          <label>歌词文件（.lrc 带时间戳最准 / .txt 也可以）</label>
+          <label>歌词文件（.lrc 带时间戳最准 / 也支持 .txt/.srt/.vtt/.ass）</label>
           <div class="form-row">
             <input type="text" id="lyricsPath" placeholder="点击右侧上传歌词" readonly>
-            <input type="file" id="lyricsFile" accept=".txt,.lrc" style="display:none">
+            <input type="file" id="lyricsFile" accept=".txt,.lrc,.srt,.vtt,.ass,.ssa" style="display:none">
             <button class="btn" onclick="document.getElementById('lyricsFile').click()">上传</button>
           </div>
           <div class="file-info" id="lyricsInfo"></div>
@@ -348,6 +348,15 @@
               <option value="apple">Apple 官方提交格式</option>
               <option value="apple-internal">Apple Music 内部导出（MM:SS / 单 div / 匿名 agent）</option>
             </select>
+          </div>
+          <div class="form-group">
+            <label>额外导出（除 TTML 外）</label>
+            <div style="display:flex;gap:14px;flex-wrap:wrap">
+              <label style="display:flex;gap:4px;align-items:center;font-weight:400"><input type="checkbox" class="exportFmt" value="lrc" checked> LRC</label>
+              <label style="display:flex;gap:4px;align-items:center;font-weight:400"><input type="checkbox" class="exportFmt" value="srt"> SRT</label>
+              <label style="display:flex;gap:4px;align-items:center;font-weight:400"><input type="checkbox" class="exportFmt" value="ass"> ASS</label>
+              <label style="display:flex;gap:4px;align-items:center;font-weight:400"><input type="checkbox" class="exportFmt" value="vtt"> VTT</label>
+            </div>
           </div>
           <div class="form-group">
             <label>Whisper 模型</label>
@@ -796,7 +805,8 @@ function startConversion() {
     author_id: val('authorId'), songwriters: val('songwriters'),
     ncmMusicId: val('ncmId'), appleMusicId: val('appleId'), qqMusicId: val('qqId'),
     spotifyId: val('spotifyId'),
-    kuwoMusicId: val('kuwoId'), kugouMusicId: val('kugouId')
+    kuwoMusicId: val('kuwoId'), kugouMusicId: val('kugouId'),
+    export_formats: [...document.querySelectorAll('.exportFmt:checked')].map(x => x.value).join(',')
   };
 
   fetch('/api/convert', {

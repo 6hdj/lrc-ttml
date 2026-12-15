@@ -98,7 +98,7 @@ public sealed partial class WorkspacePage : Page
         try
         {
             var p = FilePicker.Open("选择歌词",
-                "歌词\0*.lrc;*.txt\0所有文件\0*.*\0\0", Hwnd);
+                "歌词/字幕\0*.lrc;*.txt;*.srt;*.vtt;*.ass;*.ssa\0所有文件\0*.*\0\0", Hwnd);
             if (p is null) return;
             EdLyrics.Text = p;
         }
@@ -195,7 +195,8 @@ public sealed partial class WorkspacePage : Page
                                            TgSeparate.IsOn, TgTails.IsOn, TgSameAgent.IsOn,
                                            TgLayered.IsOn, TgAsrSupplement.IsOn,
                                            SettingsHost.Current.OutputDir,
-                                           autoSave: false);   // 必须用户点「保存 TTML」才落盘
+                                           autoSave: false,   // 必须用户点「保存 TTML」才落盘
+                                           exportFormats: ExportFormats());
             Say(InfoBarSeverity.Informational, "任务已提交",
                 $"task_id = {_taskId}（进度来自后端真实状态）");
 
@@ -452,6 +453,16 @@ public sealed partial class WorkspacePage : Page
         {
             Say(InfoBarSeverity.Error, "定位失败", ex.ToString());
         }
+    }
+
+    private string ExportFormats()
+    {
+        var list = new System.Collections.Generic.List<string>();
+        if (ChkExportLrc.IsChecked == true) list.Add("lrc");
+        if (ChkExportSrt.IsChecked == true) list.Add("srt");
+        if (ChkExportAss.IsChecked == true) list.Add("ass");
+        if (ChkExportVtt.IsChecked == true) list.Add("vtt");
+        return string.Join(",", list);
     }
 
     private static bool CopyPathToClipboard(string text)

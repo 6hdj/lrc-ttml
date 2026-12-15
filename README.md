@@ -1,6 +1,6 @@
 # Lyric2TTML
 
-**把普通歌词（TXT / LRC）+ 歌曲音频，转换成 Apple Music / AMLL 可用的逐字 TTML。**
+**把普通歌词（TXT / LRC / SRT / VTT / ASS）+ 歌曲音频，转换成 Apple Music / AMLL 可用的逐字 TTML，并可导出 LRC / SRT / ASS / VTT。**
 
 离线运行 · 不需要 API Key · Windows WinUI 3 桌面界面 · 内置模型/运行库管理 · 逐字精修编辑台
 
@@ -8,7 +8,7 @@
 ![Python](https://img.shields.io/badge/Python-3.12%2B-3776ab)
 ![WinUI 3](https://img.shields.io/badge/UI-WinUI%203-0b5cad)
 ![Offline](https://img.shields.io/badge/runtime-offline-2ea44f)
-![Release](https://img.shields.io/badge/release-v1.3.2-blue)
+![Release](https://img.shields.io/badge/release-v1.4.0-blue)
 
 > 🌐 项目主页：https://6hdj.github.io/lrc-ttml/
 > 📦 全部版本：https://github.com/6hdj/lrc-ttml/releases
@@ -19,8 +19,8 @@
 
 ### Windows 便携版（推荐）
 
-**[`Lyric2TTML-winui-v1.3.2-portable.zip`](https://github.com/6hdj/lrc-ttml/releases/download/v1.3.2/Lyric2TTML-winui-v1.3.2-portable.zip)**
-（约 **326 MB**，WinUI 3 外壳 + Python 后端，解压即用，不含模型与 CUDA）
+**[`Lyric2TTML-winui-v1.4.0-portable.zip`](https://github.com/6hdj/lrc-ttml/releases/download/v1.4.0/Lyric2TTML-winui-v1.4.0-portable.zip)**
+（约 **225 MB**，WinUI 3 外壳 + Python 后端，解压即用，不含模型与 CUDA）
 
 1. 解压整个 zip，**保留 `winui\` 目录结构**（不要只拷 exe）；
 2. **右键 `winui\Lyric2TTML.exe` → 以管理员身份运行**；
@@ -59,7 +59,9 @@ python main.py --help
 
 | 能力 | 说明 |
 |---|---|
-| 🎤 **双对齐引擎** | 默认 **faster-whisper + DP**；实验性 **TIFA 歌声音素对齐**（逐字更准，需要逐句 LRC + 外部 Python） |
+| 🎤 **双对齐引擎** | 默认 **faster-whisper + DP**；实验性 **TIFA 歌声音素对齐**（逐字更准，需要外部 Python；纯文本会先用 Whisper 自动生成逐句 LRC 锚点） |
+| 📥 **多格式输入** | 自动识别 TXT / LRC / 增强 LRC / SRT / WebVTT / ASS / SSA |
+| 📤 **多格式导出** | TTML 为主产物；可额外导出 LRC / 增强 LRC / SRT / ASS（\k 卡拉 OK）/ WebVTT |
 | 🎼 **TIFA 逐行语言路由** | 中文 / 英文 / 日文按行识别，分别用 `zh` / `en` / `ja` 跑 TIFA |
 | 🎧 **TIFA 主唱 + Whisper 和声** | 歌词里已有 `（和声）` / `[和声]` 时，主唱用 TIFA，`x-bg` 时间用 Whisper |
 | 🫧 **自动转录和声（实验）** | 歌词没写和声时，用 Whisper raw ASR 找“多出来的人声”，补成 `x-bg` |
