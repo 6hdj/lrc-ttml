@@ -344,12 +344,41 @@ def _parse_ass(raw_text: str) -> List[LyricLine]:
     return merge_background_lines(lines)
 
 
+def _normalize_lrc_brackets(raw_text: str) -> str:
+    """容忍行首多写了一个 `[` 的 LRC（`[[00:45.99]<00:45.99>词...`）。
+
+    一些 QRC/逐字歌词导出工具会产出这种“双左括号”行；严格按 `^\\[\\d` 判断
+    会把整份文件误判成纯文本，进而丢掉所有行级时间。
+    """
+    return re.sub(r'(?m)^(\s*)\[\[(\d+:\d+\.?\d*)\]', r'\1[\2]', raw_text)
+
+
+def detect_lyric_format(raw_text: str) -> str:
+    """返回人类可读的输入格式名（用于日志诊断）。"""
+    text = _normalize_lrc_brackets(
+        raw_text.replace('\r\n', '\n').replace('\r', '\n').lstrip('\ufeff'))
+    if _is_ass(text):
+        return "ASS/SSA"
+    if _is_vtt(text):
+        return "WebVTT"
+    if _is_srt(text):
+        return "SRT"
+    is_lrc = any(re.match(r'^\[\d+:\d+(?:\.\d+)?\]', line.strip())
+                 for line in text.split('\n') if line.strip())
+    if is_lrc:
+        if re.search(r'<(?:\d+:)?\d+:\d+(?:\.\d+)?>', text):
+            return "增强 LRC（含字级时间）"
+        return "LRC"
+    return "纯文本（无行级时间戳）"
+
+
 def parse_lyrics(raw_text: str) -> List[LyricLine]:
     """
     解析歌词文本：纯文本 / LRC / 增强 LRC / SRT / WebVTT / ASS / SSA。
     """
     lines = []
-    raw_text = raw_text.replace('\r\n', '\n').replace('\r', '\n').lstrip('\ufeff')
+    raw_text = _normalize_lrc_brackets(
+        raw_text.replace('\r\n', '\n').replace('\r', '\n').lstrip('\ufeff'))
     # SRT / VTT / ASS 必须先于 LRC 判断：它们的文本里也常有 `[...]` 标签。
     if _is_ass(raw_text):
         return _parse_ass(raw_text)

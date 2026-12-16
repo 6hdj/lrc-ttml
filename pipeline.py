@@ -24,8 +24,8 @@ from typing import Callable, Dict, List, Optional, Sequence
 
 from asr import AsrWord, WhisperASR, audio_duration, normalize_language_code, whisper_language_code
 from matcher import AlignedLine, AlignReport, LyricMatcher, Unit, scan_line
-from preprocess import (LyricLine, detect_agent_switch, parse_lyrics,
-                        tokenize_chinese)
+from preprocess import (LyricLine, detect_agent_switch, detect_lyric_format,
+                        parse_lyrics, tokenize_chinese)
 import onset_align
 import tail_extend
 from ttml_check import CheckIssue, CheckResult, check_ttml
@@ -100,6 +100,35 @@ def duet_hint(artists: Optional[Sequence[str]], n_singers: int,
             f"但{why} → 全曲只有 v1，**Apple Music 不会出现左右分栏**。"
             f"如果确实是对唱：在歌词里给对应行加 [v1]/[v2] 标记（最可靠）、"
             f"或把「演唱者分段」设为强制双声部（CLI：--singer-mode 2）。")
+
+
+def alignment_failure_reason(report: AlignReport, asr_word_count: int = 0) -> str:
+    """识别结果与歌词完全对不上时，返回可操作的错误说明；正常返回空串。
+
+    issue #3 复核：用户的 Whisper large-v3 模型不完整（1.4GB，期望 1.5GB），
+    ASR 只识别到 29 个字，326 字歌词匹配率 0%。旧流程仍然“✓ 完成”，
+    由 matcher 把每行从 0 秒开始补时长，导出 30 行全部 begin=00:00:00.000 的坏文件，
+    还标成“格式未通过”但保存成功。这里改成直接失败，不写产物。
+    """
+    total = int(getattr(report, "total_units", 0) or 0)
+    matched = int(getattr(report, "matched_units", 0) or 0)
+    if total < 8:
+        return ""
+    rate = matched / total
+    # 两个都要看：只识别到极少量词（如 29 / 326）时，偶尔碰巧匹配到几个字
+    # 匹配率也可能超过 5%，但整体时间轴仍然不可用。
+    enough_asr = asr_word_count >= max(2, int(total * 0.10))
+    if rate >= 0.05 and enough_asr:
+        return ""
+    return (
+        f"语音识别结果与歌词对不上：识别到 {asr_word_count} 个词/字，"
+        f"歌词 {total} 字，字级匹配率 {rate:.1%}。\n"
+        "常见原因：\n"
+        "  ① Whisper 模型不完整/下载损坏：到「模型管理」点「校验」；"
+        "large-v3 完整约 1.5GB，不完整请点「下载」补齐（或先换 small 模型）；\n"
+        "  ② 音频和歌词不是同一首歌，或文件选错；\n"
+        "  ③ 识别语言选错（中英混唱可先试「自动检测」）。\n"
+        "已拒绝写出全 0 / 互相重叠的无效时间轴，请修复后重试。")
 
 
 def renumber_by_first_seen(labels: Sequence[int]) -> Dict[int, int]:
@@ -371,6 +400,8 @@ class LyricToTTML:
 
         # 1. 解析歌词 ------------------------------------------------------
         self.log("[1/6] 解析歌词")
+        lyric_fmt = detect_lyric_format(lyrics_text)
+        self.log(f"      输入格式：{lyric_fmt}")
         lines = parse_lyrics(lyrics_text)
         lines = detect_agent_switch(lines)
         if self.opt.skip_credits:
@@ -695,6 +726,13 @@ class LyricToTTML:
                                       layered=self.opt.layered_lyrics)
         snapshot.dump_lines("agent_monotonic", report.lines, source="pipeline.py",
                             function="Pipeline._enforce_agent_monotonic", note="同歌手去重叠之后")
+
+        # 5.9 识别结果健康检查：0% 匹配通常是模型不完整/选错文件，不能产出坏文件 ----
+        fail_reason = alignment_failure_reason(report, len(words))
+        if fail_reason:
+            self.log("      ✗ " + fail_reason.replace("\n", "\n      "))
+            notes.append(fail_reason.splitlines()[0])
+            raise RuntimeError(fail_reason)
 
         # 6. 输出 + 自检 ---------------------------------------------------
         if translation_text:
