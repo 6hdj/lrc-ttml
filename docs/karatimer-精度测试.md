@@ -148,3 +148,8 @@ python tools/karatimer_eval.py --dataset-dir .tmp-kbench --engine local --batch 
 
 本次只完成了 j01（整曲 + 3 段）；其余 19 首音频受网络限制未下载完。
 脚本按同一口径支持全 20 首，补上音频后可直接续跑。
+- karatimer 要求 Linux x86-64、Python 3.12/3.13、torch 2.11；
+- 2.08 GB 权重从 GitHub Release 下载实测约 **20 KB/s**（20 分钟只下到 4.3 MB）；
+- 测试音频从 GitHub 拉取同样被限速/断流（j02、j03 均 300 s 超时）。
+- 本地 Python 3.13 环境尝试：`torch==2.11.0+cu130` 的 1.9 GB wheel 下载超时失败；
+  `transformers` 12 MB 以 17.5 KB/s 下完后报 certifi CA 路径错误；本地引擎本次未跑通。
