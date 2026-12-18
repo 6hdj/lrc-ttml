@@ -1,0 +1,45 @@
+{
+  "model": "karatimer 2.2.1",
+  "engine": "online",
+  "dataset": "lyric-auto-report j01-j20 (20 Japanese songs)",
+  "boundary": "reading_units (kana only; full set n=8911)",
+  "agg": {
+    "songs": 1,
+    "failed": 0,
+    "total_units": 494,
+    "matched": 493,
+    "missing": 1,
+    "hit_50": 374,
+    "hit_100": 468,
+    "hit_200": 488,
+    "big_1s": 0,
+    "hit_50_rate": 0.7571,
+    "hit_100_rate": 0.9474,
+    "hit_200_rate": 0.9879,
+    "missing_rate": 0.002,
+    "mae_start_ms_mean": 23.9,
+    "mae_end_ms_mean": 26.4,
+    "p95_all_ms_max": 79.0
+  },
+  "songs": [
+    {
+      "song": "j01",
+      "gt": 494,
+      "pred": 495,
+      "matched": 493,
+      "missing": 1,
+      "hit_50": 374,
+      "hit_100": 468,
+      "hit_200": 488,
+      "mae_start_ms": 23.9,
+      "mae_end_ms": 26.4,
+      "p95_start_ms": 74.0,
+      "p95_end_ms": 81.0,
+      "p95_all_ms": 79.0,
+      "big_1s": 0
+    }
+  ],
+  "tested_songs": [
+    "j01"
+  ]
+}
