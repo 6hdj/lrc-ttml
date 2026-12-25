@@ -472,6 +472,111 @@ public sealed partial class EditorPage : Page
         _ = EditLineAgentAsync(r.LineIndex);
     }
 
+    private async void BtnDeleteLine_Click(object sender, RoutedEventArgs e)
+    {
+        var r = Selected();
+        int lineIndex = r?.LineIndex ?? (_panelBuilt ? _panelSel.LineIndex : -1);
+        if (lineIndex < 0 || lineIndex >= _lines.Count)
+        {
+            Say(InfoBarSeverity.Informational, "先选一行", "点歌词里的任意一个字，再点这里删除它所在的整行。");
+            return;
+        }
+        if (_docNode is null)
+        {
+            Say(InfoBarSeverity.Warning, "没有可删除的编辑态", "请先载入任务。");
+            return;
+        }
+        if (_lines.Count <= 1)
+        {
+            Say(InfoBarSeverity.Warning, "至少要留一行", "整首歌都空了就没法导出 TTML 了。");
+            return;
+        }
+        var line = _lines[lineIndex];
+        string text = string.Join("", line.Words.Select(w => w.Text));
+        if (text.Length > 80) text = text[..80] + "…";
+        try
+        {
+            var dlg = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = $"删除这一行 · {line.Key}",
+                Content = new StackPanel
+                {
+                    Spacing = 10,
+                    Children =
+                    {
+                        new TextBlock { Text = $"将删除：{line.Key}「{text}」", TextWrapping = TextWrapping.Wrap },
+                        new TextBlock
+                        {
+                            Text = "删除后这一行从歌词和 TTML 中移除，后续行号自动重排（L1、L2…）。至少要保留一行。",
+                            TextWrapping = TextWrapping.Wrap, Opacity = 0.75, FontSize = 12,
+                        },
+                    },
+                },
+                PrimaryButtonText = "删除这一行",
+                CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await dlg.ShowAsync() != ContentDialogResult.Primary) return;
+            await DeleteLineAsync(lineIndex);
+        }
+        catch (Exception ex)
+        {
+            Say(InfoBarSeverity.Error, "删除失败", ex.ToString());
+        }
+    }
+
+    /// <summary>
+    /// 删除整行：从编辑态移除这一行，并按顺序把剩余行重编号为 L1…；
+    /// 走与改时间/改声部相同的 /api/edit 乐观锁保存链路（含磁盘恢复与 TTML 落盘）。
+    /// </summary>
+    private async Task DeleteLineAsync(int lineIndex)
+    {
+        if (_docNode is null || lineIndex < 0 || lineIndex >= _lines.Count) return;
+        if (_lines.Count <= 1)
+        {
+            Say(InfoBarSeverity.Warning, "至少要留一行", "整首歌都空了就没法导出 TTML 了。");
+            return;
+        }
+        var ctx = CaptureResume(Math.Min(lineIndex, _lines.Count - 1));
+        string key = _lines[lineIndex].Key;
+        try
+        {
+            var arr = _docNode["lines"]!.AsArray();
+            if (arr.Count != _lines.Count)
+                throw new InvalidOperationException($"编辑态行数不一致：doc={arr.Count} / 显示={_lines.Count}");
+            arr.RemoveAt(lineIndex);
+            // 与 edit_text._renumber 一致：删除后 key / xml_id 从 L1 连续重排
+            for (int i = 0; i < arr.Count; i++)
+            {
+                arr[i]!["key"] = $"L{i + 1}";
+                arr[i]!["xml_id"] = $"L{i + 1}";
+            }
+            var body = new JsonObject
+            {
+                ["id"] = _taskId,
+                ["version"] = _docVersion,
+                ["doc"] = _docNode.DeepClone(),
+            };
+            using var api = new BackendClient(App.Backend.BaseUrl);
+            using var res = await api.PostJsonAsync("/api/edit", body.ToJsonString());
+            _docVersion = res.RootElement.TryGetProperty("version", out var nv) && nv.TryGetInt32(out var nvv)
+                ? nvv : _docVersion + 1;
+            Say(InfoBarSeverity.Success, "已删除这一行",
+                $"{key} 已删除，剩余 {_lines.Count - 1} 行（新版本 {_docVersion}）；点「💾 保存 TTML」写入文件");
+            await LoadDocAsync(_taskId, ctx);
+        }
+        catch (HttpRequestException ex) when (ex.Message.StartsWith("409"))
+        {
+            Say(InfoBarSeverity.Error, "版本冲突（409）",
+                "这个任务在别处被改过了（存储版本与提交版本不一致）。请重新载入后再删 —— 我没有覆盖对方的改动。\n" + ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Say(InfoBarSeverity.Error, "删除失败", ex.ToString());
+        }
+    }
+
     // ---------------- 写回编辑：⏱ 改时间 ----------------
 
     /// <summary>
