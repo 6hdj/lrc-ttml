@@ -60,6 +60,8 @@
                                FontSize="{StaticResource CaptionSize}" Text="当前选中：未选" MinWidth="360" />
                     <Button x:Name="BtnEditWord" Content="✏️ 改这个字的时间" Click="BtnEditWord_Click" />
                     <Button x:Name="BtnEditAgent" Content="🔁 改这一行声部" Click="BtnEditAgent_Click" />
+                    <Button x:Name="BtnDeleteLine" Content="🗑 删除这一行" Click="BtnDeleteLine_Click"
+                            ToolTipService.ToolTip="删除当前选中的歌词行（制作信息/多余行）；规则与编辑台一致：至少保留一行" />
                 </StackPanel>
 
                 <TextBlock x:Name="LbAudio" FontSize="12" Opacity="0.7"
