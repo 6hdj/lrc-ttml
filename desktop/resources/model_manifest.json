@@ -128,17 +128,21 @@
       "download_policy": "bundled",
       "approx_size": 28836000,
       "license": "Apache-2.0（ModelScope 3D-Speaker；图由本仓库从同一份权重导出）",
-      "note": "随安装包提供，由 tools/export_campplus_onnx.py 生成。数值一致性有实测：真实音频归一化后 max|Δ|=5.5e-04、cos=0.999995；同一套评估脚本跑出 85.0%，与历史基线逐首一致。",
+      "note": "随安装包提供（本仓库便携包已内置 models/campplus/campplus.onnx）；如果缺失，可点「下载」从 GitHub Release models-v1 补齐。由 tools/export_campplus_onnx.py 生成，数值一致性实测 max|Δ|=5.5e-04、cos=0.999995；同一套评估脚本跑出 85.0%，与历史基线逐首一致。",
       "source": {
-        "kind": "bundled",
-        "path": "models/campplus/campplus.onnx"
+        "kind": "http",
+        "urls": [
+          "https://github.com/6hdj/lrc-ttml/releases/download/models-v1/campplus.onnx",
+          "https://gh-proxy.com/https://github.com/6hdj/lrc-ttml/releases/download/models-v1/campplus.onnx"
+        ],
+        "filename": "campplus.onnx",
+        "note": "随包资源；缺失时从 models-v1 补下（28 MB）"
       },
       "verify": {
-        "kind": "files_exist",
-        "target": "models/campplus",
-        "must_have": [
-          "campplus.onnx"
-        ]
+        "kind": "file_sha256",
+        "target": "models/campplus/campplus.onnx",
+        "sha256": "274f7862e4d4415f99f070f10f397a535cc8e2fff447be911b9748a807ae5d6e",
+        "size": 28787875
       }
     },
     {
@@ -182,19 +186,48 @@
       "download_policy": "bundled",
       "approx_size": 45000,
       "license": "Apache-2.0",
-      "note": "这是随程序分发的源码，不需要下载。",
+      "note": "这是随程序分发的源码，不需要下载；如果缺失，可点「下载」从 models-v1 补齐（45 KB）。",
       "source": {
-        "kind": "bundled",
-        "path": "models/campplus_src"
+        "kind": "github_release",
+        "repo": "6hdj/lrc-ttml",
+        "tag": "models-v1"
       },
       "verify": {
-        "kind": "files_exist",
+        "kind": "files_sha256",
         "target": "models/campplus_src",
-        "must_have": [
-          "model.py",
-          "components.py",
-          "amp.py",
-          "utils.py"
+        "files": {
+          "amp.py": {
+            "sha256": "708b43a70d35711f745f3db020def15b0cc68a0df3041349b6566543ac1852d6",
+            "size": 1575
+          },
+          "components.py": {
+            "sha256": "23a14028499e6af7bf9ee82d81ee3c75c74b51948e453ad2c93d9b39a38bca26",
+            "size": 14139
+          },
+          "model.py": {
+            "sha256": "6e9e5a70a072f47bce75f552e4a1d540fade148c64f5c3f938116e3fbe890c88",
+            "size": 5944
+          },
+          "utils.py": {
+            "sha256": "ab69049692b08eb3512ce52d979e19e0967a9293bc3f294b00fe1216e89d1428",
+            "size": 20278
+          }
+        }
+      },
+      "mirror": {
+        "kind": "github_release",
+        "repo": "6hdj/lrc-ttml",
+        "tag": "models-v1",
+        "archive": "campplus-src.tar",
+        "files": [
+          "campplus-src.tar"
+        ],
+        "size": 51200,
+        "sha256": "0132958f29d2577b194a7bc21a8b17d32d783c520d7057d68e4ef216a8bf6e78",
+        "dest": "models/campplus_src",
+        "urls": [
+          "https://github.com/6hdj/lrc-ttml/releases/download/models-v1/campplus-src.tar",
+          "https://gh-proxy.com/https://github.com/6hdj/lrc-ttml/releases/download/models-v1/campplus-src.tar"
         ]
       }
     },

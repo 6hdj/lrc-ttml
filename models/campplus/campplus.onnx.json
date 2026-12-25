@@ -1,0 +1,16 @@
+{
+ "source_weights": "models/campplus/campplus_cn_common.bin",
+ "source_weights_sha256": "3388cf5fd3493c9ac9c69851d8e7a8badcfb4f3dc631020c4961371646d5ada8",
+ "network": "models/campplus_src (CAMPPlus, feat_dim=80, embedding_size=192, output_level=segment)",
+ "opset": 17,
+ "input": "feat (B, T, 80) float32 —— 由 speaker_campplus.fbank 产出",
+ "output": "emb (B, 192) —— **未 L2 归一化**，归一化在 Python 侧做",
+ "seg_len": 100,
+ "patch": "seg_pooling 用手写分段均值替换 avg_pool1d(ceil_mode=True)；原因是 ONNX AveragePool 在 ceil 边界的除数与 PyTorch 不一致，导致非 100 整数倍长度（含生产常用的 801 帧）数值偏离。",
+ "numerical_check": {
+  "worst_max_abs_diff": 2.3066997528076172e-05,
+  "worst_cosine": 0.9999998807907104,
+  "dims_ok": true,
+  "samples": 11
+ }
+}

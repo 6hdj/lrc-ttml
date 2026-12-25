@@ -19,7 +19,7 @@
 """
 from __future__ import annotations
 
-__version__ = "1.4.1"
+__version__ = "1.4.2"
 APP_NAME = "Lyric2TTML"
 ORG_NAME = "Lyric2TTML"
 
