@@ -8,6 +8,26 @@
 
 ---
 
+## [1.4.2] - 2026-12-25
+
+### 修复
+
+- **便携包遗漏随包 CAM++ 资源**：v1.3.1 起打包脚本把 `backend/models/` 整个删掉，
+  连带删掉了本应随包分发的：
+  - `models/campplus/campplus.onnx`（27.5 MB，免 PyTorch 分声部的关键）
+  - `models/campplus_src/*.py`（45 KB，CAM++ 网络定义）
+  结果模型管理显示“CAM++ ONNX / 模型代码缺失”，且这两项原为 `bundled`、
+  没有下载源，按钮是灰的。
+- **CAM++ 资源现在可补下**：ONNX 与源码改为可从 GitHub Release `models-v1` 下载，
+  缺失时「下载」按钮可用；正常便携包已内置，无需下载。
+- **发布验收工具**新增要求：zip 必须包含上述 6 个随包文件，并禁止夹带
+  Whisper/TIFA/Demucs/CAM++ 权重等应下载模型。
+
+### 说明
+
+- 随包只包含 CAM++ ONNX 图与 4 个 Python 源文件，不含 Whisper/TIFA/Demucs 等大模型权重。
+- `models/campplus/campplus_cn_common.bin` 仍是按需下载项（CAM++ 声纹权重，26.7 MB）。
+
 ## [1.4.1] - 2026-12-16
 
 ### 修复

@@ -38,12 +38,28 @@ def check_zip(zip_path: str) -> Path:
         fail("zip 根目录下没有 winui/Lyric2TTML.exe")
     if not any(n == "winui/backend/Lyric2TTML.Service.exe" for n in names):
         fail("zip 里没有 winui/backend/Lyric2TTML.Service.exe")
-    forbidden = ("winui/backend/models/", "winui/backend/.hf_cache/",
-                 "winui/backend/uploads/", "winui/backend/outputs/",
-                 "winui/backend/data/")
+    # 随包分发的 CAM++ 小资源（ONNX 图 27MB + 网络定义 45KB）必须带上；
+    # 其余 models/（Whisper/TIFA/Demucs/CAM++ 权重）不得打进 zip。
+    bundled = {
+        "winui/backend/models/campplus/campplus.onnx",
+        "winui/backend/models/campplus/campplus.onnx.json",
+        "winui/backend/models/campplus_src/amp.py",
+        "winui/backend/models/campplus_src/components.py",
+        "winui/backend/models/campplus_src/model.py",
+        "winui/backend/models/campplus_src/utils.py",
+    }
+    missing = sorted(bundled - set(names))
+    if missing:
+        fail("便携包缺少随包 CAM++ 资源（模型管理会显示缺失）：" + "、".join(missing))
+    extra_models = [n for n in names
+                    if n.startswith("winui/backend/models/") and n not in bundled]
+    if extra_models:
+        fail("便携包夹带了应下载的模型/权重：" + "、".join(extra_models[:5]))
+    forbidden = ("winui/backend/.hf_cache/", "winui/backend/uploads/",
+                 "winui/backend/outputs/", "winui/backend/data/")
     hit = [n for n in names if any(n.startswith(p) for p in forbidden)]
     if hit:
-        fail("便携包包含了用户数据/模型（应该由程序内下载）：" + "、".join(hit[:5]))
+        fail("便携包包含了用户数据/模型缓存：" + "、".join(hit[:5]))
     return Path(zip_path)
 
 
@@ -100,7 +116,14 @@ def run_model_root(win: Path, root: Path) -> None:
         fail(f"自定义 model_root 没生效：{got_root} != {want_root}")
     if got_hf != want_hf:
         fail(f"自定义 hf_cache 没生效：{got_hf} != {want_hf}")
+    # 随包 CAM++ 资源必须在“空模型目录”下也能就绪（用户截图里这两项曾缺失）
+    by_id = {m.get("id"): m for m in data.get("models", [])}
+    for mid in ("campplus-onnx", "campplus-src"):
+        st = by_id.get(mid) or {}
+        if st.get("status") != "ready":
+            fail(f"随包资源 {mid} 未就绪：{st.get('status')} / {st.get('detail')}")
     print(f"  自定义模型目录：model_root / hf_cache 正确")
+    print(f"  随包 CAM++：campplus-onnx / campplus-src 已就绪")
 
 
 def main() -> int:
