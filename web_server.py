@@ -1024,7 +1024,59 @@ def _run_task(task: Task):
             task.log(line)
 
 
+def _restore_disk_tasks():
+    """后端重启后把输出目录里上次的任务重新挂进 TASKS（编辑台可继续改/保存）。
+
+    以前 TASKS 只在内存里：关掉软件再开，「读取任务列表」就空了，哪怕
+    `<id>.edit.json` / `<id>.pending.ttml` 都还在磁盘上。
+    这里按 `<id>.edit.json` / `<id>.pending.ttml` 扫描输出目录，重建最小任务对象；
+    doc 仍是懒加载（GET /api/edit 时从 .edit.json 读）。
+    """
+    dirs = []
+    extra = (os.environ.get("L2T_OUTPUT_DIR") or "").strip()
+    if extra:
+        dirs.append(extra)
+    if OUTPUT_DIR not in dirs:
+        dirs.append(OUTPUT_DIR)
+    for d in dirs:
+        if not os.path.isdir(d):
+            continue
+        ids = set()
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for fn in names:
+            if fn.endswith(".edit.json"):
+                ids.add(fn[:-len(".edit.json")])
+            elif fn.endswith(".pending.ttml"):
+                ids.add(fn[:-len(".pending.ttml")])
+        for tid in sorted(ids):
+            if not tid or tid in TASKS:
+                continue
+            src = {}
+            try:
+                src = json.loads(textread.read_text(os.path.join(d, tid + ".src.json")))
+            except Exception:
+                pass
+            t = Task({"audio": src.get("audio", ""), "lyrics": src.get("lyrics", "")})
+            t.id = tid
+            t.status = "done"
+            t.progress = 100
+            t.stage = "已恢复（上次任务）"
+            t.out_dir = d
+            t.edit_path = edit_api.edit_path_for(tid, d)
+            try:
+                meta = json.loads(textread.read_text(os.path.join(d, tid + ".result.json")))
+                t.result_path = meta.get("ttml") or None
+                t.exports = meta.get("exports") or {}
+            except Exception:
+                pass
+            TASKS[tid] = t
+
+
 def main():
+    _restore_disk_tasks()
     port = int(os.environ.get("L2T_PORT", "8765"))
     host = os.environ.get("L2T_HOST", "127.0.0.1")
     httpd = ThreadingHTTPServer((host, port), Handler)

@@ -126,8 +126,10 @@ public sealed partial class EditorPage : Page
         {
             if (!App.Backend.IsRunning)
             {
-                Say(InfoBarSeverity.Informational, "后端未启动", "先到工作台发起一次转换，或到诊断页启动后端。");
-                return;
+                // 编辑台直接「读取任务列表」时自动拉起后端（后端启动时会扫描
+                // L2T_OUTPUT_DIR 里的 .edit.json/.pending.ttml，恢复上次的任务）。
+                Say(InfoBarSeverity.Informational, "正在启动后端…", "启动后会恢复输出目录里上次的任务。");
+                await App.Backend.StartAsync();
             }
             using var api = new BackendClient(App.Backend.BaseUrl);
             using var doc = await api.GetJsonAsync("/api/tasks");

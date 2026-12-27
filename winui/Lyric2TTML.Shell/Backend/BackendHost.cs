@@ -24,13 +24,14 @@ public sealed class BackendHost : IDisposable
 {
     private readonly object _gate = new();
     private Process? _proc;
+    private bool _external;          // 通过 L2T_BACKEND_URL 挂到已经在跑的后端（不归本进程所有）
     private int _port;
     private string _logPath = "";
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(3) };
 
     public bool IsRunning
     {
-        get { lock (_gate) { try { return _proc is { HasExited: false }; } catch { return false; } } }
+        get { lock (_gate) { if (_external) return true; try { return _proc is { HasExited: false }; } catch { return false; } } }
     }
     public int Port { get { lock (_gate) return _port; } }
     public string BaseUrl => $"http://127.0.0.1:{Port}";
@@ -84,6 +85,32 @@ public sealed class BackendHost : IDisposable
     {
         if (IsRunning) return;
 
+        // 开发/本机热修：L2T_BACKEND_URL=http://127.0.0.1:端口 → 直接挂到已在跑的后端，
+        // 不新起进程、不抢它的 TASKS；退出时也不杀它（_external 不归本进程所有）。
+        var extUrl = Environment.GetEnvironmentVariable("L2T_BACKEND_URL");
+        if (!string.IsNullOrWhiteSpace(extUrl) && Uri.TryCreate(extUrl.Trim(), UriKind.Absolute, out var extUri))
+        {
+            int extPort = extUri.Port;
+            var extDeadline = Environment.TickCount64 + readyTimeoutMs;
+            Exception? extLast = null;
+            while (Environment.TickCount64 < extDeadline)
+            {
+                try
+                {
+                    using var r = await _http.GetAsync($"http://127.0.0.1:{extPort}/api/info", ct);
+                    if (r.IsSuccessStatusCode)
+                    {
+                        lock (_gate) { _external = true; _port = extPort; }
+                        return;
+                    }
+                    extLast = new InvalidOperationException($"健康检查返回 {(int)r.StatusCode}");
+                }
+                catch (Exception ex) { extLast = ex; }
+                await Task.Delay(200, ct);
+            }
+            throw new TimeoutException($"外部后端 {extUrl} 不可用：{extLast?.Message}");
+        }
+
         var (file, args) = ResolveEntry();
         int port = FreePort();
         // ⚠️⚠️ **日志失败绝不能拖垮后端启动**（2026-10-16 实测踩到）：
@@ -111,6 +138,13 @@ public sealed class BackendHost : IDisposable
         psi.Environment["L2T_HEADLESS"] = "1";
         psi.Environment["PYTHONIOENCODING"] = "utf-8";
         psi.Environment["PYTHONUTF8"] = "1";
+        // 用户选的输出目录传给后端：启动时扫描其中上次的 .edit.json/.pending.ttml，
+        // 让重启后的「读取任务列表」还能看到之前的任务。
+        var _outDir = SettingsHost.Current.OutputDir;
+        if (!string.IsNullOrWhiteSpace(_outDir))
+        {
+            psi.Environment["L2T_OUTPUT_DIR"] = _outDir.Trim();
+        }
         // TIFA 实验引擎：外壳设置里的外部 Python 传给后端（后端据此拉起 TIFA infer.py）
         var _tifa = SettingsHost.Current.TifaPython;
         if (!string.IsNullOrWhiteSpace(_tifa))
@@ -206,7 +240,11 @@ public sealed class BackendHost : IDisposable
     public async Task StopAsync(int graceMs = 3000)
     {
         Process? proc;
-        lock (_gate) proc = _proc;
+        lock (_gate)
+        {
+            if (_external) { _external = false; _port = 0; return; }   // 只解除连接，不杀外部后端
+            proc = _proc;
+        }
         if (proc is null) return;
         try
         {

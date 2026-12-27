@@ -60,7 +60,9 @@ public partial class App : Application
     {
         var cmd = Environment.GetCommandLineArgs();
         var selfTest = cmd.Any(a => a == "--pages-smoke" || a == "--theme-smoke");
-        if (!selfTest && !IsElevated())
+        // 本机热修/开发：允许在非管理员进程里打开界面并挂到已运行的后端；正常启动仍要求管理员。
+        var allowNonAdmin = Environment.GetEnvironmentVariable("L2T_ALLOW_NON_ADMIN") == "1";
+        if (!selfTest && !allowNonAdmin && !IsElevated())
         {
             MessageBoxW(IntPtr.Zero,
                 "请关闭软件，用右键管理员权限打开。",
